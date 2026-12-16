@@ -10,17 +10,15 @@ import { Terminal } from "./terminal/Terminal.tsx";
  *
  * Deliberately what an integrator would write: install an adapter, render the
  * terminal. Everything else — query cache, market-data stream, notifications,
- * error boundary — comes from `<OpenChartsProvider>`.
+ * error boundary — comes from <OpenChartsProvider>.
  *
  * Which backend runs is chosen at build time:
- *  - `VITE_ADAPTER=hyperliquid`, or no `VITE_ADAPTER` with `VITE_HL_BUILDER_ADDRESS`
- *    set: the Hyperliquid broker (live markets, real wallet, real orders).
- *  - `VITE_ADAPTER=binance`: the live-market-data example from examples/binance-adapter.
- *  - `VITE_ADAPTER=okx`: the live-market-data example from examples/okx-adapter.
- *  - `VITE_ADAPTER=demo`, or nothing configured: the bundled demo data.
+ *  - hyperliquid: the Hyperliquid broker.
+ *  - binance / okx: live-market-data examples with paper trading.
+ *  - india: read-only NSE/BSE market data from an authorized JJ/provider gateway.
+ *  - demo, or nothing configured: bundled demo data.
  *
- * The Hyperliquid, Binance and OKX code is loaded lazily, so none of it reaches
- * the default (demo) bundle.
+ * Live adapters are loaded lazily, so none reaches the default demo bundle.
  */
 
 const choice = chooseAdapter(import.meta.env);
@@ -40,6 +38,32 @@ const LIVE_EXAMPLES: Partial<Record<typeof choice, () => Promise<OpenChartsAdapt
   binance: () =>
     import("../examples/binance-adapter/binance-adapter.ts").then((m) => m.createBinancePaperAdapter()),
   okx: () => import("../examples/okx-adapter/okx-adapter.ts").then((m) => m.createOkxPaperAdapter()),
+  india: async () => {
+    const baseUrl = import.meta.env.VITE_MARKET_DATA_BASE_URL?.trim();
+    const rawInstruments = import.meta.env.VITE_MARKET_DATA_INSTRUMENTS?.trim();
+    if (!baseUrl || !rawInstruments) {
+      throw new Error(
+        "India adapter requires VITE_MARKET_DATA_BASE_URL and VITE_MARKET_DATA_INSTRUMENTS. See examples/india-marketdata-adapter/README.md.",
+      );
+    }
+    const instruments = JSON.parse(rawInstruments) as import("../examples/india-marketdata-adapter/india-marketdata-adapter.ts").IndiaInstrument[];
+    const { createIndiaMarketData } = await import("../examples/india-marketdata-adapter/india-marketdata-adapter.ts");
+    const feedQuality = import.meta.env.VITE_MARKET_DATA_QUALITY ?? "UNKNOWN";
+    if (!["LIVE", "DELAYED", "EOD", "UNKNOWN"].includes(feedQuality)) {
+      throw new Error("VITE_MARKET_DATA_QUALITY must be LIVE, DELAYED, EOD or UNKNOWN.");
+    }
+    return {
+      name: "india-nse-bse-read-only",
+      marketData: createIndiaMarketData({
+        baseUrl,
+        instruments,
+        feedQuality: feedQuality as "LIVE" | "DELAYED" | "EOD" | "UNKNOWN",
+        candlesPath: import.meta.env.VITE_MARKET_DATA_CANDLES_PATH || "candles",
+        quotePath: import.meta.env.VITE_MARKET_DATA_QUOTE_PATH || undefined,
+        websocketUrl: import.meta.env.VITE_MARKET_DATA_WEBSOCKET_URL || undefined,
+      }),
+    };
+  },
 };
 
 function LiveExampleOrDemo() {
@@ -47,18 +71,32 @@ function LiveExampleOrDemo() {
   const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() =>
     loadExample ? null : createDemoAdapter(),
   );
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   useEffect(() => {
     if (!loadExample) return;
     loadExample()
       .then(setAdapter)
       .catch((err: unknown) => {
-        console.error(`[opencharts] failed to load the ${choice} adapter; using the demo`, err);
-        setAdapter(createDemoAdapter());
+        const error = err instanceof Error ? err : new Error(String(err));
+        console.error(`[opencharts] failed to load the ${choice} adapter`, error);
+        if (choice === "india") setLoadError(error);
+        else setAdapter(createDemoAdapter());
       });
   }, [loadExample]);
 
-  if (!adapter) return null;
+  if (loadError) {
+    return (
+      <div role="alert" className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center">
+        <p className="text-sm font-semibold text-foreground">NSE/BSE market-data adapter could not start</p>
+        <p className="max-w-xl break-words text-xs text-muted-foreground">{loadError.message}</p>
+        <p className="max-w-xl text-xs text-muted-foreground">
+          No demo prices have been substituted. Configure an authorized gateway and its instrument master, then reload.
+        </p>
+      </div>
+    );
+  }
+  if (!adapter) return <Loading />;
   return (
     <OpenChartsProvider adapter={adapter}>
       <Terminal />
