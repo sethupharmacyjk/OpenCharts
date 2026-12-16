@@ -4,7 +4,6 @@ import type {
   MarketDataSource,
   MarketEvent,
   Quote,
-  Unsubscribe,
 } from "../../src/adapter/types.ts";
 import type { Candle, Symbol } from "../../src/services/schemas.ts";
 
