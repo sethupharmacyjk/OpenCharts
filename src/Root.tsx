@@ -71,17 +71,31 @@ function LiveExampleOrDemo() {
   const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() =>
     loadExample ? null : createDemoAdapter(),
   );
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   useEffect(() => {
     if (!loadExample) return;
     loadExample()
       .then(setAdapter)
       .catch((err: unknown) => {
-        console.error(`[opencharts] failed to load the ${choice} adapter; using the demo`, err);
-        setAdapter(createDemoAdapter());
+        const error = err instanceof Error ? err : new Error(String(err));
+        console.error(`[opencharts] failed to load the ${choice} adapter`, error);
+        if (choice === "india") setLoadError(error);
+        else setAdapter(createDemoAdapter());
       });
   }, [loadExample]);
 
+  if (loadError) {
+    return (
+      <div role="alert" className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center">
+        <p className="text-sm font-semibold text-foreground">NSE/BSE market-data adapter could not start</p>
+        <p className="max-w-xl break-words text-xs text-muted-foreground">{loadError.message}</p>
+        <p className="max-w-xl text-xs text-muted-foreground">
+          No demo prices have been substituted. Configure an authorized gateway and its instrument master, then reload.
+        </p>
+      </div>
+    );
+  }
   if (!adapter) return <Loading />;
   return (
     <OpenChartsProvider adapter={adapter}>
