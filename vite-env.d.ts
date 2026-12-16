@@ -25,6 +25,15 @@ interface ImportMetaEnv {
   readonly VITE_CSP_ALLOW_TRADINGVIEW?: string;
   /** Legacy demo-backend base URL (non-Hyperliquid builds). */
   readonly VITE_API_URL?: string;
+  /** Authorized NSE/BSE data gateway URL; use a same-origin proxy where possible. */
+  readonly VITE_MARKET_DATA_BASE_URL?: string;
+  /** JSON array of exchange-qualified instruments with tickSize values from the provider master. */
+  readonly VITE_MARKET_DATA_INSTRUMENTS?: string;
+  /** Explicit provider entitlement label: LIVE, DELAYED, EOD or UNKNOWN. */
+  readonly VITE_MARKET_DATA_QUALITY?: string;
+  readonly VITE_MARKET_DATA_CANDLES_PATH?: string;
+  readonly VITE_MARKET_DATA_QUOTE_PATH?: string;
+  readonly VITE_MARKET_DATA_WEBSOCKET_URL?: string;
 }
 
 interface GoogleAccountsId {
